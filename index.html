@@ -498,6 +498,14 @@ const srv = {
       if (r.user) {
         /* Anti-mélange : les données locales appartiennent-elles à ce compte ? Si non, on ne les envoie jamais. */
         const mine = this.user(), other = mine ? mine !== r.user : (!r.owner && S.state.onboarded);
+        /* Premier branchement d'un appareil rempli sans compte, sur un compte encore vide : les données
+           de cet appareil deviennent celles du compte (avant, la confirmation les effaçait). */
+        const emptyRemote = !remote || !remote.state || !remote.state.onboarded;
+        if (other && !mine && emptyRemote) {
+          this.setUser(r.user); this.who = r.user;
+          await this.api("PUT", this.body()); this.status = "ok";
+          await this.inbox(); return;
+        }
         if (other) {
           const ok = confirm(`Cet appareil contient les données ${mine ? "du compte « " + mine + " »" : "d'un autre compte"}.\n\nOK : les remplacer ici par celles du compte « ${r.user} » (les données de l'autre compte restent sur le serveur).\nAnnuler : ne pas se connecter et garder les données actuelles.`);
           if (!ok) { this.setKey(""); this.status = "cancel"; return; }
@@ -703,7 +711,13 @@ function renderOnboarding() {
   if (step === "welcome") return `<div class="ob"><div class="welcome view">
     <div class="chip-ico" style="--c:var(--ink);width:76px;height:76px;border-radius:24px;color:var(--surface)">${icon("cowrie", "ico")}</div>
     <h1>Cowrie</h1><p>Inscris ton salaire, répartis-le entre tes dépenses et regarde ce qu'il te reste à épargner chaque mois.</p>
-    <div class="stack" style="width:100%;max-width:320px;margin-top:18px"><button class="btn btn-primary btn-block" data-a="obNext">Commencer</button><button class="btn btn-soft btn-block" data-a="loadExample">Explorer avec un exemple</button></div>
+    ${o.login ? `<form id="ob-login" class="stack" style="width:100%;max-width:320px;margin-top:18px">
+      <label for="ob-key" style="font-weight:600">Mot de passe de ton compte</label>
+      <input id="ob-key" type="password" autocomplete="current-password" required autofocus style="height:46px">
+      <p class="faint" id="ob-loginmsg" role="status" style="font-size:12px;margin:0">${esc(o.loginMsg || "Le mot de passe de ton compte Cowrie (12 caractères au moins).")}</p>
+      <button class="btn btn-primary btn-block" type="submit">Me connecter</button>
+      <button class="btn btn-soft btn-block" type="button" data-a="obLoginOff">Retour</button></form>`
+    : `<div class="stack" style="width:100%;max-width:320px;margin-top:18px">${srv.avail() ? `<button class="btn btn-primary btn-block" data-a="obLogin">J'ai déjà un compte</button><button class="btn btn-soft btn-block" data-a="obNext">Commencer sans compte</button>` : `<button class="btn btn-primary btn-block" data-a="obNext">Commencer</button>`}<button class="btn btn-soft btn-block" data-a="loadExample">Explorer avec un exemple</button></div>`}
     <div class="row" style="gap:8px;margin-top:6px"><span class="faint" style="font-size:13px">Devise</span><select id="ob-cur" class="chip-btn" style="border:0" aria-label="Devise">${Object.keys(CUR).map(c => `<option value="${c}" ${c === cur() ? "selected" : ""}>${CUR[c].label} · ${c}</option>`).join("")}</select></div>
   </div></div>`;
   if (step === "done") return renderObDone();
@@ -1236,6 +1250,8 @@ const A = {
   dayDetail: d => dayDetail(d.d), settings: () => settingsSheet(), closeSheet: () => closeSheet(),
   resetAll: () => confirmSheet("Effacer l'exemple ?", "Les données d'exemple seront supprimées et tu pourras saisir ton propre budget.", "Commencer", resetAll),
   loadExample: () => loadExample(),
+  obLogin: () => { S.ob.login = true; S.ob.loginMsg = ""; render(); },
+  obLoginOff: () => { S.ob.login = false; render(); },
   obNext: () => { const o = S.ob; if (OB_STEPS[o.step] === "salary" && !(parseNum(o.salary) > 0)) return; o.step = Math.min(o.step + 1, OB_STEPS.length - 1); render(); },
   obBack: () => { S.ob.step = Math.max(S.ob.step - 1, 0); render(); },
   obSub: (d, el) => { const o = S.ob, n = d.n; if (n in o.subs) delete o.subs[n]; else o.subs[n] = String(SUBS.find(s => s[0] === n)[1]).replace(".", ","); render(); },
@@ -1254,6 +1270,19 @@ function bindOb() {
   const c = $("#ob-cur"); if (c) c.onchange = () => { S.state.currency = c.value; };
   document.querySelectorAll("[data-sub]").forEach(i => i.addEventListener("input", () => { o.subs[i.dataset.sub] = i.value; obLive(); }));
   if (OB_CATS[step]) obLive();
+  const lf = $("#ob-login"); if (lf) lf.onsubmit = e => { e.preventDefault(); obConnect($("#ob-key").value.trim()); };
+}
+/* Connexion depuis l'accueil : récupère les données du compte au lieu de tout ressaisir. */
+async function obConnect(k) {
+  const msg = t => { S.ob.loginMsg = t; const p = $("#ob-loginmsg"); if (p) p.textContent = t; };
+  if (!k) return msg("Entre ton mot de passe.");
+  msg("Connexion…");
+  srv.setKey(k); await srv.pull();
+  if (srv.status === "auth") { srv.setKey(""); return msg("Mot de passe refusé par le serveur. Vérifie-le avec Johan : il doit être enregistré pour ton compte."); }
+  if (srv.status !== "ok") { srv.setKey(""); return msg("Serveur injoignable. Réessaie dans un instant."); }
+  if (S.state.onboarded) { S.ob = null; S.ui.tab = "budget"; render(true); toast(srv.okMsg()); return; }
+  /* Compte encore vide : on remplit le budget, il sera enregistré dans ce compte. */
+  S.ob.login = false; S.ob.step = 1; render(); toast(`Connecté${srv.who && srv.who !== "?" ? " en tant que " + srv.who : ""}. Ton compte est vide : remplis ton budget.`);
 }
 /* 3D tilt */
 document.addEventListener("pointermove", e => {
