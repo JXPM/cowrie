@@ -204,7 +204,8 @@ test("résumé : calcul sur un état fictif, sans données brutes", async () => 
     income: [{ id: "a", name: "Salaire", amount: 2000, day: 27 }, { id: "b", name: "Prime", amount: "150.5", day: 5 }],
     cats: [{ id: "courses", name: "Courses", group: "Vie quotidienne", color: "#1a2b3c", budget: 300 }, { id: "livret", name: "Livret", group: "Épargne & invest", color: "red;background:url(x)", budget: 200 }],
     accounts: [{ id: "x", name: "Courant", kind: "Compte courant", balance: 1200.1 }, { id: "y", name: "Livret A", balance: 3000.2 }],
-    goals: [{ name: "Voyage", target: 1000, saved: 250, scene: "aube" }, { name: "Fini", target: 100, saved: 150 }, { name: "Vide", target: 0, saved: 0 }]
+    goals: [{ name: "Voyage", target: 1000, saved: 250, scene: "aube" }, { name: "Fini", target: 100, saved: 150 }, { name: "Vide", target: 0, saved: 0 }],
+    wealth: [{ d: "2026-10-02", t: 3900 }, { d: "bad", t: 1 }, { d: "2026-11-15", t: "4100.555" }, { d: "2027-01-01", t: 9 }]
   };
   const txs = {
     "2026-12": [
@@ -234,6 +235,11 @@ test("résumé : calcul sur un état fictif, sans données brutes", async () => 
       { name: "Livret", group: "Épargne & invest", color: null, budget: 200, spent: 300, saving: true }
     ],
     uncategorizedSpent: 10.25,
+    wealthHistory: [{ d: "2026-10-02", t: 3900 }, { d: "2026-11-15", t: 4100.56 }, { d: "2026-12-01", t: 4200.3 }],
+    monthly: [
+      { month: "2026-11", received: 0, spent: 999, saved: 0 },
+      { month: "2026-12", received: 2000, spent: 50.25, saved: 300 }
+    ],
     savingsRate: 98,
     updatedAt: "2026-11-30T20:00:00.000Z"
   });
